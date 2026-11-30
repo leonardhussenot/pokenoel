@@ -351,7 +351,7 @@ export function drawMiniGameHud(
   ctx.fillStyle = accent;
   ctx.fillRect(6, 7, 4, 4);
 
-  // Right-side stat + timer badge (measure first so title never collides!)
+  // Right-side stat + timer badge positioned cleanly left of the far-right Joker Léo pill (x = 312..378)
   ctx.font = 'bold 8.5px sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
@@ -360,10 +360,11 @@ export function drawMiniGameHud(
     timerSec > 0 ? `${Math.max(0, Math.ceil(timerSec))}s  •  ${statText}` : statText
   );
   const labelW = ctx.measureText(label).width;
+  const statRightX = MG_W - 78;
   ctx.fillStyle = lowTime ? '#ff6b7a' : '#ffe484';
-  ctx.fillText(label, MG_W - 8, 9.5);
+  ctx.fillText(label, statRightX, 9.5);
 
-  const maxTitleW = Math.min(234, Math.max(80, MG_W - 28 - labelW));
+  const maxTitleW = Math.max(76, statRightX - 20 - labelW);
   ctx.fillStyle = '#ffffff';
   drawFittedSingleLine(ctx, title, 14, 9.5, maxTitleW, {
     preferredSize: 9,

@@ -1,4 +1,5 @@
 import { soundEngine } from '../audio/soundEngine';
+import { GAME_MASTER_LEO } from '../data/familyAvatars';
 import { InputManager } from '../engine/input';
 import { drawBadgeIcon, drawPortrait } from '../engine/pixelRenderer';
 import {
@@ -90,6 +91,8 @@ export class ChallengeRunner {
   private isBoss: boolean;
   private confetti: ConfettiBit[] = [];
   private jokerUsed = false;
+  private jokerConfirmOpen = false;
+  private jokerConfirmCursor = 0; // 0 = Oui, aide-moi maintenant !, 1 = Garder pour plus tard
   private jokerToast = '';
   private jokerToastTimer = 0;
 
@@ -176,7 +179,14 @@ export class ChallengeRunner {
   }
 
   private getJokerButtonRect() {
-    return { x: 252, y: 2.5, w: 60, h: 13 };
+    return { x: MG_W - 72, y: 2, w: 66, h: 13.5 };
+  }
+
+  private getJokerConfirmButtonRects() {
+    return {
+      confirm: { x: 40, y: 158, w: 176, h: 28 },
+      cancel: { x: 226, y: 158, w: 118, h: 28 },
+    };
   }
 
   private tryTriggerJoker(): boolean {
@@ -184,6 +194,7 @@ export class ChallengeRunner {
     const msg = this.currentMini.useJoker();
     if (!msg) return false;
     this.jokerUsed = true;
+    this.jokerConfirmOpen = false;
     this.jokerToast = msg;
     this.jokerToastTimer = 2.8;
     soundEngine.playConfirm();
@@ -223,12 +234,52 @@ export class ChallengeRunner {
     }
 
     if (this.phase === 'playing' && this.currentMini) {
-      // Allow clicking/tapping the HUD "★ Joker" pill (generous touch hitbox y <= 24)
+      // Handle Léo Joker confirmation modal when open
+      if (this.jokerConfirmOpen) {
+        if (
+          input.justPressed('left') ||
+          input.justPressed('right') ||
+          input.justPressed('up') ||
+          input.justPressed('down')
+        ) {
+          this.jokerConfirmCursor = this.jokerConfirmCursor === 0 ? 1 : 0;
+          soundEngine.playSelect();
+        }
+        const tap = input.consumeTap();
+        if (tap) {
+          const btns = this.getJokerConfirmButtonRects();
+          const inRect = (r: { x: number; y: number; w: number; h: number }) =>
+            tap.x >= r.x && tap.x <= r.x + r.w && tap.y >= r.y && tap.y <= r.y + r.h;
+          if (inRect(btns.confirm)) {
+            this.tryTriggerJoker();
+          } else if (inRect(btns.cancel)) {
+            soundEngine.playCancel();
+            this.jokerConfirmOpen = false;
+          }
+          return;
+        }
+        if (input.justPressed('a')) {
+          if (this.jokerConfirmCursor === 0) {
+            this.tryTriggerJoker();
+          } else {
+            soundEngine.playCancel();
+            this.jokerConfirmOpen = false;
+          }
+        } else if (input.justPressed('b') || input.justPressed('menu')) {
+          soundEngine.playCancel();
+          this.jokerConfirmOpen = false;
+        }
+        return;
+      }
+
+      // Allow clicking/tapping the far-right golden "★ Joker Léo" pill (generous touch hitbox)
       if (!this.jokerUsed) {
         const peek = input.peekTap();
-        if (peek && peek.x >= 246 && peek.x <= 318 && peek.y >= 0 && peek.y <= 24) {
+        if (peek && peek.x >= MG_W - 76 && peek.x <= MG_W && peek.y >= 0 && peek.y <= 25) {
           input.consumeTap();
-          this.tryTriggerJoker();
+          soundEngine.playSelect();
+          this.jokerConfirmOpen = true;
+          this.jokerConfirmCursor = 0;
           return;
         }
       }
@@ -340,6 +391,8 @@ export class ChallengeRunner {
     soundEngine.playConfirm();
     this.onAttemptIncrement();
     this.jokerUsed = false;
+    this.jokerConfirmOpen = false;
+    this.jokerConfirmCursor = 0;
     this.jokerToast = '';
     this.jokerToastTimer = 0;
     this.currentMini = this.instantiateMiniGame(
@@ -387,31 +440,34 @@ export class ChallengeRunner {
     if (this.phase === 'playing' && this.currentMini) {
       this.currentMini.render(ctx);
 
-      // Sleek "★ Joker Léo" pill in top HUD (1 per challenge)
+      // Bright golden "★ Joker Léo" pill on far right of HUD (zero overlap with title or statText)
       const jr = this.getJokerButtonRect();
       ctx.save();
       if (!this.jokerUsed) {
-        const pulse = 0.78 + 0.22 * Math.sin(this.timer * 4.2);
-        ctx.fillStyle = `rgba(244, 197, 66, ${(0.24 * pulse).toFixed(2)})`;
-        drawRoundRectPath(ctx, jr.x - 1, jr.y - 1, jr.w + 2, jr.h + 2, 7.5);
+        const pulse = 0.72 + 0.28 * Math.sin(this.timer * 4.5);
+        ctx.fillStyle = `rgba(255, 224, 102, ${(0.36 * pulse).toFixed(2)})`;
+        drawRoundRectPath(ctx, jr.x - 1.5, jr.y - 1.2, jr.w + 3, jr.h + 2.4, 8);
         ctx.fill();
-        ctx.fillStyle = '#2a2240';
-        drawRoundRectPath(ctx, jr.x, jr.y, jr.w, jr.h, 6.5);
+        const jGrad = ctx.createLinearGradient(0, jr.y, 0, jr.y + jr.h);
+        jGrad.addColorStop(0, '#ffe47a');
+        jGrad.addColorStop(1, '#d69728');
+        ctx.fillStyle = jGrad;
+        drawRoundRectPath(ctx, jr.x, jr.y, jr.w, jr.h, 6.8);
         ctx.fill();
-        ctx.strokeStyle = '#ffe066';
-        ctx.lineWidth = 0.95;
+        ctx.strokeStyle = '#fff7cc';
+        ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = '#fff0a8';
-        ctx.font = 'bold 6.8px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.fillStyle = '#1a1104';
+        ctx.font = 'bold 7.1px system-ui, -apple-system, "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('★ Joker Léo', jr.x + jr.w / 2, jr.y + jr.h / 2 + 0.3);
       } else {
-        ctx.fillStyle = 'rgba(20, 26, 44, 0.72)';
-        drawRoundRectPath(ctx, jr.x, jr.y, jr.w, jr.h, 6.5);
+        ctx.fillStyle = 'rgba(20, 26, 44, 0.85)';
+        drawRoundRectPath(ctx, jr.x, jr.y, jr.w, jr.h, 6.8);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(130, 148, 188, 0.38)';
-        ctx.lineWidth = 0.7;
+        ctx.strokeStyle = 'rgba(130, 148, 188, 0.42)';
+        ctx.lineWidth = 0.75;
         ctx.stroke();
         ctx.fillStyle = '#8b99bd';
         ctx.font = 'bold 6.5px system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -438,6 +494,150 @@ export class ChallengeRunner {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(text, MG_W / 2, 34.8);
+        ctx.globalAlpha = 1;
+      }
+
+      // Léo Joker confirmation modal
+      if (this.jokerConfirmOpen) {
+        ctx.fillStyle = 'rgba(8, 10, 22, 0.78)';
+        ctx.fillRect(0, 0, MG_W, MG_H);
+
+        drawPanelBox(ctx, 24, 40, MG_W - 48, 160, '#181e36', '#f4c542');
+
+        // Léo portrait on the left
+        const lx = 38;
+        const ly = 56;
+        const lSize = 62;
+        ctx.fillStyle = '#0e1324';
+        drawRoundRectPath(ctx, lx - 3, ly - 3, lSize + 6, lSize + 6, 5);
+        ctx.fill();
+        drawPortrait(
+          ctx,
+          GAME_MASTER_LEO.appearance,
+          GAME_MASTER_LEO.portrait,
+          lx,
+          ly,
+          lSize,
+          GAME_MASTER_LEO.customPortraitUrl
+        );
+        ctx.strokeStyle = '#f4ce76';
+        ctx.lineWidth = 1.6;
+        drawRoundRectPath(ctx, lx - 2.5, ly - 2.5, lSize + 5, lSize + 5, 4.5);
+        ctx.stroke();
+
+        // Nameplate under Léo
+        ctx.fillStyle = '#241838';
+        drawRoundRectPath(ctx, lx - 4, ly + lSize + 5, lSize + 8, 14, 7);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(244, 206, 118, 0.75)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.fillStyle = '#ffe999';
+        drawFittedSingleLine(ctx, 'Léo • Maître du Jeu', lx + lSize / 2, ly + lSize + 12.2, lSize + 2, {
+          preferredSize: 6.4,
+          minSize: 5.2,
+          weight: 'bold',
+          align: 'center',
+          baseline: 'middle',
+        });
+
+        // Speech bubble from Léo
+        const bx = 116;
+        const by = 54;
+        const bw = 230;
+        const bh = 86;
+        ctx.fillStyle = '#fbf6ea';
+        drawRoundRectPath(ctx, bx, by, bw, bh, 8);
+        ctx.fill();
+        ctx.strokeStyle = '#d9ae54';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(bx + 1, by + 26);
+        ctx.lineTo(bx - 9, by + 33);
+        ctx.lineTo(bx + 1, by + 40);
+        ctx.closePath();
+        ctx.fillStyle = '#fbf6ea';
+        ctx.fill();
+        ctx.strokeStyle = '#d9ae54';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bx, by + 26);
+        ctx.lineTo(bx - 9, by + 33);
+        ctx.lineTo(bx, by + 40);
+        ctx.stroke();
+
+        ctx.fillStyle = '#1b2238';
+        drawFittedWrappedText(
+          ctx,
+          '« Attention, je ne peux t’aider qu’une seule fois pour ce défi : utilise mon indice à bon escient ! »',
+          bx + 12,
+          by + 10,
+          bw - 24,
+          bh - 20,
+          {
+            preferredSize: 9.2,
+            minSize: 7.0,
+            weight: '600',
+            lineHeightRatio: 1.32,
+            verticalCenter: true,
+          }
+        );
+
+        // Two tactile buttons: Confirm / Cancel
+        const btns = this.getJokerConfirmButtonRects();
+        const confirmSel = this.jokerConfirmCursor === 0;
+        const cancelSel = this.jokerConfirmCursor === 1;
+
+        drawPanelBox(
+          ctx,
+          btns.confirm.x,
+          btns.confirm.y,
+          btns.confirm.w,
+          btns.confirm.h,
+          confirmSel ? '#2b8a4e' : '#24304a',
+          confirmSel ? '#ffe066' : '#586485'
+        );
+        drawPanelBox(
+          ctx,
+          btns.cancel.x,
+          btns.cancel.y,
+          btns.cancel.w,
+          btns.cancel.h,
+          cancelSel ? '#6e3244' : '#242a40',
+          cancelSel ? '#ffe066' : '#586485'
+        );
+
+        ctx.fillStyle = '#ffffff';
+        drawFittedSingleLine(
+          ctx,
+          confirmSel ? '▶ Oui, aide-moi maintenant !' : 'Oui, aide-moi maintenant !',
+          btns.confirm.x + btns.confirm.w / 2,
+          btns.confirm.y + btns.confirm.h / 2,
+          btns.confirm.w - 10,
+          {
+            preferredSize: 8.4,
+            minSize: 6.4,
+            weight: 'bold',
+            align: 'center',
+            baseline: 'middle',
+          }
+        );
+        drawFittedSingleLine(
+          ctx,
+          cancelSel ? '▶ Pas encore' : 'Pas encore',
+          btns.cancel.x + btns.cancel.w / 2,
+          btns.cancel.y + btns.cancel.h / 2,
+          btns.cancel.w - 10,
+          {
+            preferredSize: 8.4,
+            minSize: 6.4,
+            weight: 'bold',
+            align: 'center',
+            baseline: 'middle',
+          }
+        );
       }
       ctx.restore();
       return;
